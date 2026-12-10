@@ -1,0 +1,16 @@
+{
+  "name": "bundlescope",
+  "version": "1.0.0",
+  "description": "BundleScope — offline JavaScript bundle analyzer: parse webpack/esbuild/generic snapshots, treemap, diff, duplicate detection, and removal-impact simulation. One Node process, zero network.",
+  "type": "module",
+  "main": "src/server.js",
+  "bin": { "bundlescope": "src/cli.js" },
+  "scripts": {
+    "start": "node src/cli.js serve --port 8150",
+    "serve": "node src/cli.js serve",
+    "test": "node --test tests/*.test.js",
+    "lint": "node --check src/server.js && node --check src/cli.js && node --check src/engine.js && node --check static/app.js"
+  },
+  "engines": { "node": ">=22" },
+  "license": "MIT"
+}

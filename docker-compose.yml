@@ -1,0 +1,6 @@
+services:
+  bundlescope:
+    build: .
+    ports:
+      - "8150:8150"
+    restart: unless-stopped
