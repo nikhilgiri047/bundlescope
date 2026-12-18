@@ -1,38 +1,39 @@
 # BundleScope
 
-Offline JavaScript bundle analyzer and impact simulator. Parse webpack stats JSON,
-esbuild metafiles, or a documented generic format; explore a treemap; compare two
-builds; detect duplicate packages; estimate the size saved by removing a module and
-its exclusive dependencies. One Node process, zero network, zero runtime dependencies.
+Offline JavaScript bundle analyzer and removal-impact simulator.
 
-## World-first capability
+One Node process. Zero npm dependencies. Zero network calls.
 
-**Removal-impact simulation from a recorded import graph.** Select any module or
-package and BundleScope computes the transitive closure of dependencies that are
-exclusively reachable through it, estimating the bytes saved and listing every
-module that would drop out. Existing analyzers (webpack-bundle-analyzer,
-source-map-explorer, rollup-plugin-visualizer) visualize or compare sizes but do not
-estimate this removal cascade interactively. See `docs/PRIOR_ART.md`.
+## What it does
 
-## State of the art
+Parse webpack stats, esbuild metafiles, or a documented generic format. Explore a treemap, diff two builds, find duplicate packages, and estimate what shrinks if you delete a module.
 
-Bundle analysis is dominated by bundler-specific visualizers (webpack-bundle-analyzer,
-rollup-plugin-visualizer) and source-map attribution (source-map-explorer); comparison
-tools such as source-map-compare, webpack-bundle-diff, bundle-stats, and Rsdoctor add
-diffs but remain tied to their input format. BundleScope differs by normalizing three
-input formats into one model, keeping diff and removal simulation in the same
-interactive workspace, and running entirely offline with no build integration.
+## Visual proof
 
-## Run
+![BundleScope dashboard](docs/screenshots/overview.png)
+
+## Quick start
 
 ```bash
-npm install  # no dependencies; optional
-npm start    # http://127.0.0.1:8150
+npm test           # 14 tests, node --test
+npm run lint       # syntax check
+npm start          # http://127.0.0.1:8150
 ```
 
-Or `docker compose up`.
+## Key features
 
-## Docs
+- Three input formats, one model: webpack `stats.json`, esbuild metafiles, and a documented generic JSON format
+- Treemap of modules and packages, sized by parsed size
+- Build diff: match modules between two builds and rank growth and shrink
+- Duplicate detection: find the same package shipped more than once
+- Removal impact: pick a module and preview the exclusive dependency cascade and bytes saved
+- Offline UI: strict CSP, no CDN, light and dark themes, keyboard shortcuts, 360px layout
+- CLI: run the same analysis from a terminal or a script
 
-`docs/DESIGN.md`, `docs/ARCHITECTURE.md`, `docs/API.md`, `docs/PRIOR_ART.md`,
-`docs/BENCHMARKS.md`.
+## Why it matters
+
+Existing analyzers — webpack-bundle-analyzer, source-map-explorer, rollup-plugin-visualizer — visualize or compare bundle sizes, but do not estimate this removal cascade interactively.
+
+## License
+
+MIT
