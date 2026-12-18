@@ -2,6 +2,11 @@
 
 Offline JavaScript bundle analyzer and removal-impact simulator.
 
+![tests](https://img.shields.io/badge/tests-14%20passing-brightgreen)
+![runtime deps](https://img.shields.io/badge/runtime%20deps-0-blue)
+![network](https://img.shields.io/badge/network-offline-lightgrey)
+![license](https://img.shields.io/badge/license-MIT-green)
+
 One Node process. Zero npm dependencies. Zero network calls.
 
 ## What it does
@@ -31,6 +36,9 @@ npm start          # http://127.0.0.1:8150
 - CLI: run the same analysis from a terminal or a script
 
 ## Why it matters
+
+## Contributing
+See CONTRIBUTING.md.
 
 Existing analyzers — webpack-bundle-analyzer, source-map-explorer, rollup-plugin-visualizer — visualize or compare bundle sizes, but do not estimate this removal cascade interactively.
 
