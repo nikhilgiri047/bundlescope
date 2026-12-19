@@ -1,100 +1,803 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>BundleScope - Bundle Size Analyzer</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
-  <style>
-    body { font-family: 'Inter', sans-serif; }
-    .size-estimate { height: 8px; border-radius: 4px; overflow: hidden; }
-  </style>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BundleScope — Offline Bundle Analyzer</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --panel: #121a2e;
+    --panel-2: #0f1628;
+    --line: #22304d;
+    --text: #e8eefc;
+    --muted: #93a3c2;
+    --faint: #64748b;
+    --accent: #fb923c;
+    --accent-2: #f43f5e;
+    --ok: #34d399;
+    --warn: #fbbf24;
+    --bad: #f87171;
+    --input: #0a1122;
+    --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  }
+  html[data-theme="light"] {
+    --bg: #f5f7fb;
+    --panel: #ffffff;
+    --panel-2: #f8fafc;
+    --line: #dbe3ee;
+    --text: #0f172a;
+    --muted: #52627c;
+    --faint: #7c8aa0;
+    --input: #ffffff;
+    --shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.5 "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    min-height: 100vh;
+  }
+  .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace; }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--line);
+    background: linear-gradient(90deg, rgba(251, 146, 60, 0.08), transparent 55%);
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    backdrop-filter: blur(8px);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .tile {
+    width: 40px; height: 40px; border-radius: 11px;
+    display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #fff; font-weight: 800; letter-spacing: 0.5px;
+    box-shadow: 0 6px 18px rgba(251, 146, 60, 0.35);
+  }
+  .brand h1 { margin: 0; font-size: 19px; letter-spacing: 0.2px; }
+  .brand p { margin: 0; color: var(--muted); font-size: 12px; }
+  .head-right { display: flex; align-items: center; gap: 8px; }
+  .pill {
+    border: 1px solid var(--line); border-radius: 999px;
+    padding: 4px 10px; font-size: 12px; color: var(--muted);
+    background: var(--panel);
+  }
+  .pill b { color: var(--ok); font-weight: 600; }
+  button {
+    font: inherit; cursor: pointer; color: var(--text);
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 9px; padding: 8px 12px;
+    transition: border-color 0.15s, background 0.15s, transform 0.05s;
+  }
+  button:hover { border-color: var(--faint); }
+  button:active { transform: translateY(1px); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    border-color: transparent; color: #fff; font-weight: 600;
+  }
+  button.ghost { background: transparent; }
+  button.small { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
+  .icon-btn { width: 36px; height: 36px; display: grid; place-items: center; padding: 0; font-size: 16px; }
+  main { max-width: 1320px; margin: 0 auto; padding: 20px 24px 48px; display: grid; gap: 16px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 14px; padding: 16px; box-shadow: var(--shadow);
+  }
+  .card h2 {
+    margin: 0 0 10px; font-size: 13px; text-transform: uppercase;
+    letter-spacing: 1.1px; color: var(--muted); font-weight: 600;
+  }
+  .input-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; }
+  textarea {
+    width: 100%; min-height: 150px; resize: vertical;
+    background: var(--input); color: var(--text);
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
+    font: 12.5px/1.55 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  textarea:focus { outline: none; border-color: var(--accent); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .row.between { justify-content: space-between; }
+  .muted { color: var(--muted); }
+  .faint { color: var(--faint); font-size: 12px; }
+  #status { min-height: 18px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+  #status.error { color: var(--bad); }
+  .cards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+  .stat .label { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--faint); }
+  .stat .value { font-size: 24px; font-weight: 700; margin-top: 4px; letter-spacing: -0.3px; }
+  .stat .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .stat.warn .value { color: var(--warn); }
+  .stat.bad .value { color: var(--bad); }
+  .stats-panel .budget { margin-top: 12px; }
+  .budget-bar { height: 8px; border-radius: 99px; background: var(--panel-2); border: 1px solid var(--line); overflow: hidden; margin-top: 6px; }
+  .budget-fill { height: 100%; width: 0; border-radius: 99px; background: var(--ok); transition: width 0.3s, background 0.3s; }
+  .budget-fill.warn { background: var(--warn); }
+  .budget-fill.over { background: var(--bad); }
+  .budget input[type="number"] {
+    width: 92px; background: var(--input); color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: inherit;
+  }
+  .workspace { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px; align-items: start; }
+  .treemap-wrap { position: relative; }
+  #treemap { width: 100%; height: 430px; display: block; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); cursor: crosshair; }
+  .canvas-hint { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; font-size: 12px; color: var(--muted); min-height: 18px; }
+  .canvas-hint span:last-child { white-space: nowrap; }
+  .impact-name { font-size: 13px; word-break: break-all; margin: 4px 0 2px; }
+  .impact-summary { display: none; margin-top: 12px; padding: 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); }
+  .impact-summary.show { display: block; }
+  .impact-big { font-size: 22px; font-weight: 700; color: var(--ok); }
+  .impact-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; max-height: 230px; overflow: auto; }
+  .impact-list li { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; padding: 6px 8px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); }
+  .impact-list li .nm { word-break: break-all; }
+  .impact-list li .sz { white-space: nowrap; color: var(--muted); }
+  .impact-list li.cascade { border-left: 3px solid var(--accent); }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 0; }
+  .tab {
+    background: transparent; border: none; border-bottom: 2px solid transparent;
+    border-radius: 0; padding: 8px 12px; color: var(--muted); font-size: 13px;
+  }
+  .tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+  .tab .badge { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 6px; border-radius: 99px; background: var(--panel-2); border: 1px solid var(--line); font-size: 11px; color: var(--faint); }
+  .table-wrap { overflow: auto; max-height: 360px; margin-top: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--faint); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); }
+  td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; word-break: break-all; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  tbody tr:hover { background: var(--panel-2); }
+  tbody tr.clickable { cursor: pointer; }
+  tbody tr.selected { background: rgba(251, 146, 60, 0.12); }
+  .bar { display: inline-block; height: 6px; border-radius: 99px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); vertical-align: middle; margin-right: 8px; }
+  .tag { display: inline-block; padding: 1px 7px; border-radius: 99px; font-size: 11px; border: 1px solid var(--line); color: var(--muted); }
+  .tag.added, .tag.grew, .tag.removed { color: var(--bad); border-color: rgba(248, 113, 113, 0.4); }
+  .tag.shrank { color: var(--ok); border-color: rgba(52, 211, 153, 0.4); }
+  .empty { padding: 26px 8px; text-align: center; color: var(--faint); font-size: 13px; }
+  .diff-controls textarea { min-height: 90px; }
+  footer { max-width: 1320px; margin: 0 auto; padding: 0 24px 28px; color: var(--faint); font-size: 12px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font-size: 11px; font-family: inherit; color: var(--muted); }
+  @media (max-width: 1000px) {
+    .cards { grid-template-columns: repeat(2, 1fr); }
+    .input-grid, .workspace { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 560px) {
+    main { padding: 14px; }
+    header { padding: 12px 14px; }
+    .cards { grid-template-columns: 1fr 1fr; }
+    .pill { display: none; }
+  }
+</style>
 </head>
-<body class="bg-slate-900 text-white min-h-screen">
-  <nav class="bg-slate-800 border-b border-slate-700 px-6 py-4">
-    <div class="max-w-7xl mx-auto flex items-center justify-between">
-      <div>
-        <h1 class="text-2xl font-bold bg-gradient-to-r from-emerald-400 to-teal-500 bg-clip-text text-transparent">BundleScope</h1>
-        <p class="text-slate-400 text-sm">Bundle Size & Dependency Analysis</p>
+<body>
+<header>
+  <div class="brand">
+    <div class="tile">BS</div>
+    <div>
+      <h1>BundleScope</h1>
+      <p>Offline JavaScript bundle analyzer &amp; removal-impact simulator</p>
+    </div>
+  </div>
+  <div class="head-right">
+    <span class="pill">v1.0.0 · <b>offline</b> · zero deps</span>
+    <button class="icon-btn" id="themeBtn" title="Toggle theme (T)" aria-label="Toggle theme">◐</button>
+  </div>
+</header>
+
+<main>
+  <section class="input-grid">
+    <div class="card">
+      <h2>Snapshot input</h2>
+      <label class="faint" for="snapshot">Paste webpack <span class="mono">stats.json</span>, an esbuild metafile, or generic <span class="mono">{"modules":[{"name","size","dependencies"}]}</span></label>
+      <textarea id="snapshot" spellcheck="false" placeholder="Paste a bundle snapshot here, or press Load demo."></textarea>
+      <div class="row" style="margin-top:10px">
+        <button class="primary" id="analyzeBtn">Analyze bundle <kbd>Ctrl</kbd>+<kbd>Enter</kbd></button>
+        <button id="demoBtn">Load demo <kbd>D</kbd></button>
+        <button class="ghost" id="clearBtn">Clear</button>
       </div>
-      <div class="flex items-center gap-2">
-        <span class="text-sm bg-slate-700 px-2 py-1 rounded">Analyze</span>
+      <div id="status" role="status"></div>
+    </div>
+    <div class="card">
+      <h2>Budget check</h2>
+      <div class="row">
+        <label class="faint" for="budgetInput">Max bundle size (KB)</label>
+        <input id="budgetInput" type="number" min="1" step="1" value="400" />
+        <button class="small" id="budgetBtn">Check budget</button>
+      </div>
+      <div class="budget">
+        <div class="row between">
+          <span class="muted" id="budgetText">No snapshot loaded.</span>
+          <span class="faint" id="budgetPct"></span>
+        </div>
+        <div class="budget-bar"><div class="budget-fill" id="budgetFill"></div></div>
+      </div>
+      <h2 style="margin-top:16px">Shortcuts</h2>
+      <div class="faint">
+        <kbd>Ctrl</kbd>+<kbd>Enter</kbd> analyze · <kbd>D</kbd> load demo · <kbd>R</kbd> preview removal · <kbd>T</kbd> theme ·
+        click a treemap tile to select a module
       </div>
     </div>
-  </nav>
+  </section>
 
-  <main class="p-6">
-    <div class="max-w-7xl mx-auto">
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-        <!-- Size Card -->
-        <div class="bg-slate-800 rounded-xl p-6 border border-slate-700">
-          <h3 class="text-lg font-bold text-emerald-400 mb-4">Bundle Size</h3>
-          <div class="size-estimate bg-slate-700" style="width: 65%"><span class="text-xs text-slate-500 ml-2">65% of expected</span></div>
-          <div class="mt-3 text-sm text-slate-400">Total size: 245 KB</div>
-        </div>
+  <section class="cards" id="statsRow" aria-live="polite">
+    <div class="stat"><div class="label">Total size</div><div class="value" id="statTotal">—</div><div class="sub" id="statFormat">no snapshot</div></div>
+    <div class="stat"><div class="label">Modules</div><div class="value" id="statModules">—</div><div class="sub">compiled modules</div></div>
+    <div class="stat"><div class="label">Packages</div><div class="value" id="statPkgs">—</div><div class="sub" id="statApp">app share</div></div>
+    <div class="stat"><div class="label">Entropy</div><div class="value" id="statEntropy">—</div><div class="sub">bits of spread</div></div>
+    <div class="stat" id="statDupCard"><div class="label">Duplicate waste</div><div class="value" id="statDup">—</div><div class="sub" id="statDupSub">no duplicate packages</div></div>
+  </section>
 
-        <!-- Dependency Graph -->
-        <div class="bg-slate-800 rounded-xl p-6 border border-slate-700">
-          <h3 class="text-lg font-bold text-emerald-400 mb-4">Dependency Graph</h3>
-          <div id="depChart" class="h-48 bg-slate-700 rounded-lg overflow-hidden"></div>
-          <div class="mt-3 text-xs text-slate-400">
-            <span>React: 45KB</span><span>Lodash: 25KB</span><span>Moment: 72KB</span>
-          </div>
-        </div>
-
-        <!-- Tree Shaking -->
-        <div class="bg-slate-800 rounded-xl p-6 border border-slate-700">
-          <h3 class="text-lg font-bold text-emerald-400 mb-4">Tree-Shaking</h3>
-          <div class="health-bar">
-            <div class="bg-emerald-500" style="width: 72%"></div>
-          </div>
-          <span class="text-xs text-emerald-400 block mt-1">72% safe to remove</span>
-        </div>
+  <section class="workspace">
+    <div class="card">
+      <div class="row between">
+        <h2>Treemap <span class="faint" style="text-transform:none;letter-spacing:0;font-weight:400">area = parsed size</span></h2>
+        <span class="faint" id="treemapMeta"></span>
       </div>
-
-      <div class="grid grid-cols-1 gap-6">
-        <!-- Module Analysis -->
-        <div class="bg-slate-800 rounded-xl p-6 border border-slate-700">
-          <h3 class="text-lg font-bold text-emerald-400 mb-4">Module Analysis</h3>
-          <div class="grid grid-cols-2 gap-2 text-xs">
-            <div class="bg-slate-700 rounded p-2"><span class="text-slate-400">React</span><span class="text-emerald-400">45KB</span></div>
-            <div class="bg-slate-700 rounded p-2"><span class="text-slate-400">Lodash</span><span class="text-emerald-400">25KB</span></div>
-            <div class="bg-slate-700 rounded p-2"><span class="text-slate-400">Moment</span><span class="text-emerald-400">72KB</span></div>
-            <div class="bg-slate-700 rounded p-2"><span class="text-slate-400">Axios</span><span class="text-emerald-400">13KB</span></div>
-          </div>
-        </div>
-
-        <!-- Optimization suggestions -->
-        <div class="bg-slate-800 rounded-xl p-6 border border-slate-700">
-          <h3 class="text-lg font-bold text-emerald-400 mb-4">Optimization Suggestions</h3>
-          <ul class="list-disc list-inside text-slate-400 space-y-2">
-            <li>Replace Moment.js with date-fns for smaller bundle</li>
-            <li>Code-split lazy-loaded routes</li>
-            <li>Tree-shake unused lodash functions</li>
-            <li>Use ES module build for better shaking</li>
-          </ul>
-        </div>
+      <div class="treemap-wrap">
+        <canvas id="treemap" width="1000" height="430" aria-label="Bundle treemap"></canvas>
+      </div>
+      <div class="canvas-hint">
+        <span id="hoverInfo">Hover a tile to inspect it.</span>
+        <span id="selectedInfo"></span>
       </div>
     </div>
-  </main>
 
-  <script>
-    // Dependency graph chart
-    const modules = [
-      { name: 'React', size: 45, color: '#ef4444' },
-      { name: 'Lodash', size: 25, color: '#f59e0b' },
-      { name: 'Moment', size: 72, color: '#8b5cf6' },
-      { name: 'Axios', size: 13, color: '#10b981' }
-    ];
-    const width = 400, height = 200;
-    const svg = d3.select('#depChart').append('svg').attr('width', width).attr('height', height);
-    const bars = svg.selectAll('rect').data(modules).enter().append('rect')
-      .attr('x', (d, i) => 60 + i * 70).attr('y', height - 50).attr('width', 50).attr('height', d => d.size)
-      .attr('fill', d => d.color).attr('rx', 5);
-    const labels = svg.selectAll('text').data(modules).enter().append('text')
-      .attr('x', (d, i) => 60 + i * 70 + 25).attr('y', height - 5 + d => d.size > 20 ? -5 : 15)
-      .attr('text-anchor', 'middle').attr('font-size', 10).attr('fill', 'white');
-  </script>
+    <div class="card" id="impactCard">
+      <h2>Removal impact</h2>
+      <div class="faint">Select a module in the treemap or a table, then preview what shrinks.</div>
+      <div class="impact-name mono" id="impactName" style="margin-top:10px">No module selected</div>
+      <div class="faint" id="impactMeta"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="primary small" id="removalBtn" disabled>Preview removal <kbd>R</kbd></button>
+      </div>
+      <div class="impact-summary" id="impactSummary" aria-live="polite">
+        <div class="row between">
+          <span class="faint">Bytes saved</span>
+          <span class="impact-big" id="impactBytes">0 B</span>
+        </div>
+        <div class="faint" id="impactSub" style="margin-top:2px"></div>
+        <ul class="impact-list" id="impactList"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="tabs" role="tablist" aria-label="Analysis views">
+      <button class="tab" role="tab" aria-selected="true" data-tab="modules">Modules <span class="badge" id="tabCountModules">0</span></button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="packages">Packages <span class="badge" id="tabCountPackages">0</span></button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="duplicates">Duplicates <span class="badge" id="tabCountDup">0</span></button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="diff">Build diff</button>
+    </div>
+    <div id="tab-modules" class="tab-panel" role="tabpanel">
+      <div class="table-wrap"><table>
+        <thead><tr><th>Module</th><th>Package</th><th class="num">Size</th><th class="num">Share</th><th>Imported by</th></tr></thead>
+        <tbody id="modulesBody"><tr><td colspan="5"><div class="empty">No snapshot loaded. Press Load demo.</div></td></tr></tbody>
+      </table></div>
+    </div>
+    <div id="tab-packages" class="tab-panel" role="tabpanel" hidden>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Package</th><th class="num">Size</th><th class="num">Share</th><th class="num">Modules</th><th>Share</th></tr></thead>
+        <tbody id="packagesBody"><tr><td colspan="5"><div class="empty">No snapshot loaded.</div></td></tr></tbody>
+      </table></div>
+    </div>
+    <div id="tab-duplicates" class="tab-panel" role="tabpanel" hidden>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Package</th><th>Installed copies</th><th class="num">Total</th><th class="num">Wasted</th></tr></thead>
+        <tbody id="dupBody"><tr><td colspan="4"><div class="empty">No snapshot loaded.</div></td></tr></tbody>
+      </table></div>
+    </div>
+    <div id="tab-diff" class="tab-panel" role="tabpanel" hidden>
+      <div class="diff-controls" style="margin-top:12px">
+        <label class="faint" for="diffInput">Paste the current (newer) build snapshot. It is compared with the snapshot loaded above.</label>
+        <textarea id="diffInput" spellcheck="false" placeholder="Paste the newer webpack stats / esbuild metafile / generic JSON to compare against the loaded build."></textarea>
+        <div class="row" style="margin-top:8px">
+          <button class="primary small" id="diffBtn">Compare builds</button>
+          <button class="small" id="diffDemoBtn">Use next-release demo</button>
+        </div>
+        <div id="diffStatus" class="faint" style="margin-top:6px"></div>
+      </div>
+      <div id="diffResult"></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>BundleScope v1.0.0 · offline · zero runtime dependencies · MIT</span>
+  <span>Snapshots stay in this process. No cloud calls, no telemetry.</span>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  const state = {
+    raw: null,          // raw snapshot object loaded from textarea or demo
+    snapshot: null,     // normalized snapshot from /api/analyze
+    selected: null,     // module name
+    hover: null,        // layout rect under pointer
+    layout: [],
+    theme: 'dark',
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const canvas = $('treemap');
+  const ctx = canvas.getContext('2d');
+
+  function formatBytes(value) {
+    const n = Number(value) || 0;
+    if (Math.abs(n) >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(2) + ' MB';
+    if (Math.abs(n) >= 1024) return (n / 1024).toFixed(1) + ' KB';
+    return n + ' B';
+  }
+  function escapeHtml(text) {
+    return String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function setStatus(text, isError) {
+    const el = $('status');
+    el.textContent = text || '';
+    el.className = isError ? 'error' : '';
+  }
+  function shortName(name) {
+    const clean = name.replace(/^\.\//, '');
+    const parts = clean.split('/');
+    return parts[parts.length - 1] || clean;
+  }
+  function colorFor(pkg) {
+    let hash = 0;
+    for (let i = 0; i < pkg.length; i += 1) hash = (hash * 31 + pkg.charCodeAt(i)) >>> 0;
+    const hue = [18, 340, 262, 200, 152, 42, 300, 220, 95, 8][hash % 10];
+    const light = state.theme === 'dark' ? 52 + (hash % 14) : 48 + (hash % 12);
+    return 'hsl(' + hue + ' 68% ' + light + '%)';
+  }
+
+  async function api(path, body) {
+    const options = body === undefined ? {} : {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    };
+    const res = await fetch(path, options);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || ('Request failed: ' + res.status));
+    return data;
+  }
+
+  async function loadDemo() {
+    try {
+      const demo = await api('/api/demo?format=webpack');
+      $('snapshot').value = JSON.stringify(demo.stats, null, 2);
+      state.raw = demo.stats;
+      await analyzeCurrent();
+      setStatus('Demo snapshot loaded: 18 modules from a webpack 5 stats file.');
+    } catch (error) {
+      setStatus(error.message, true);
+    }
+  }
+
+  async function analyzeCurrent() {
+    const text = $('snapshot').value.trim();
+    if (!text) { setStatus('Paste a snapshot or press Load demo.', true); return; }
+    let raw;
+    try {
+      raw = JSON.parse(text);
+    } catch (error) {
+      setStatus('Invalid JSON: ' + error.message, true);
+      return;
+    }
+    try {
+      const snapshot = await api('/api/analyze', { stats: raw });
+      state.raw = raw;
+      state.snapshot = snapshot;
+      state.selected = null;
+      state.hover = null;
+      renderSnapshot();
+      checkBudget(true);
+      setStatus('Analyzed ' + snapshot.moduleCount + ' modules (' + snapshot.format + ' snapshot).');
+    } catch (error) {
+      setStatus(error.message, true);
+    }
+  }
+
+  function renderSnapshot() {
+    const snap = state.snapshot;
+    if (!snap) return;
+    $('statTotal').textContent = formatBytes(snap.total);
+    $('statFormat').textContent = snap.format + ' snapshot';
+    $('statModules').textContent = snap.moduleCount;
+    $('statPkgs').textContent = snap.packages.length;
+    const appSize = snap.packages.filter((p) => !p.isPackage).reduce((sum, p) => sum + p.size, 0);
+    $('statApp').textContent = Math.round((appSize / (snap.total || 1)) * 100) + '% app code';
+    $('statEntropy').textContent = snap.entropy.toFixed(2);
+    const dupWaste = snap.duplicates.reduce((sum, d) => sum + d.wasted, 0);
+    $('statDup').textContent = snap.duplicates.length ? formatBytes(dupWaste) : '0 B';
+    $('statDupSub').textContent = snap.duplicates.length
+      ? snap.duplicates.length + ' duplicated package' + (snap.duplicates.length > 1 ? 's' : '')
+      : 'no duplicate packages';
+    $('statDupCard').className = 'stat' + (snap.duplicates.length ? ' warn' : '');
+
+    $('tabCountModules').textContent = snap.moduleCount;
+    $('tabCountPackages').textContent = snap.packages.length;
+    $('tabCountDup').textContent = snap.duplicates.length;
+    $('treemapMeta').textContent = snap.layout.length + ' tiles · ' + formatBytes(snap.total);
+
+    state.layout = snap.layout || [];
+    drawTreemap();
+    renderModules();
+    renderPackages();
+    renderDuplicates();
+    renderSelection();
+  }
+
+  function drawTreemap() {
+    const snap = state.snapshot;
+    const dpr = window.devicePixelRatio || 1;
+    const cssWidth = canvas.clientWidth || 1000;
+    const cssHeight = 430;
+    if (canvas.width !== Math.round(cssWidth * dpr) || canvas.height !== Math.round(cssHeight * dpr)) {
+      canvas.width = Math.round(cssWidth * dpr);
+      canvas.height = Math.round(cssHeight * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const styles = getComputedStyle(document.documentElement);
+    ctx.clearRect(0, 0, cssWidth, cssHeight);
+    ctx.fillStyle = styles.getPropertyValue('--panel-2').trim() || '#0f1628';
+    ctx.fillRect(0, 0, cssWidth, cssHeight);
+    if (!snap || !state.layout.length) {
+      ctx.fillStyle = styles.getPropertyValue('--faint').trim() || '#64748b';
+      ctx.font = '13px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('No snapshot loaded. Press Load demo or analyze a snapshot.', cssWidth / 2, cssHeight / 2);
+      ctx.textAlign = 'left';
+      return;
+    }
+    const scaleX = cssWidth / 1000;
+    const scaleY = cssHeight / 560;
+    const byName = new Map(snap.modules.map((m) => [m.name, m]));
+    for (const rect of state.layout) {
+      const mod = byName.get(rect.name);
+      if (!mod) continue;
+      const x = rect.x * scaleX;
+      const y = rect.y * scaleY;
+      const w = Math.max(0, rect.w * scaleX - 1.5);
+      const h = Math.max(0, rect.h * scaleY - 1.5);
+      if (w < 1 || h < 1) continue;
+      ctx.fillStyle = colorFor(mod.pkg);
+      ctx.globalAlpha = state.hover && state.hover.name === rect.name ? 1 : 0.86;
+      ctx.fillRect(x, y, w, h);
+      ctx.globalAlpha = 1;
+      if (state.selected === mod.name) {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(x + 1.25, y + 1.25, Math.max(0, w - 2.5), Math.max(0, h - 2.5));
+      }
+      const label = mod.isPackage ? mod.pkg : shortName(mod.name);
+      if (w > 54 && h > 26) {
+        ctx.fillStyle = 'rgba(8, 12, 24, 0.92)';
+        ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+        const maxChars = Math.floor((w - 14) / 6.6);
+        const clipped = label.length > maxChars ? label.slice(0, Math.max(1, maxChars - 1)) + '…' : label;
+        ctx.fillText(clipped, x + 7, y + 17);
+        if (h > 42) {
+          ctx.font = '11px "Segoe UI", system-ui, sans-serif';
+          ctx.fillStyle = 'rgba(8, 12, 24, 0.78)';
+          const share = ((mod.size / (snap.total || 1)) * 100).toFixed(1) + '%';
+          ctx.fillText(formatBytes(mod.size) + ' · ' + share, x + 7, y + 33);
+        }
+      }
+    }
+  }
+
+  function rectFromEvent(event) {
+    const bounds = canvas.getBoundingClientRect();
+    const px = ((event.clientX - bounds.left) / bounds.width) * 1000;
+    const py = ((event.clientY - bounds.top) / bounds.height) * 560;
+    for (const rect of state.layout) {
+      if (px >= rect.x && px <= rect.x + rect.w && py >= rect.y && py <= rect.y + rect.h) return rect;
+    }
+    return null;
+  }
+
+  canvas.addEventListener('mousemove', (event) => {
+    const rect = rectFromEvent(event);
+    state.hover = rect;
+    const hint = $('hoverInfo');
+    if (!rect || !state.snapshot) {
+      hint.textContent = 'Hover a tile to inspect it.';
+      canvas.style.cursor = 'crosshair';
+      return;
+    }
+    const mod = state.snapshot.modules.find((m) => m.name === rect.name);
+    if (mod) {
+      const share = ((mod.size / (state.snapshot.total || 1)) * 100).toFixed(1) + '%';
+      hint.textContent = mod.name + ' — ' + formatBytes(mod.size) + ' (' + share + ') · click to select';
+      canvas.style.cursor = 'pointer';
+    }
+    if (state.snapshot.layout.length < 200) drawTreemap();
+  });
+  canvas.addEventListener('mouseleave', () => {
+    state.hover = null;
+    $('hoverInfo').textContent = 'Hover a tile to inspect it.';
+    drawTreemap();
+  });
+  canvas.addEventListener('click', (event) => {
+    const rect = rectFromEvent(event);
+    if (!rect) return;
+    selectModule(rect.name);
+  });
+
+  function selectModule(name) {
+    if (!state.snapshot) return;
+    state.selected = name;
+    $('impactSummary').classList.remove('show');
+    renderSelection();
+    drawTreemap();
+    renderModules();
+  }
+
+  function renderSelection() {
+    const snap = state.snapshot;
+    const mod = snap && snap.modules.find((m) => m.name === state.selected);
+    const nameEl = $('impactName');
+    const metaEl = $('impactMeta');
+    const btn = $('removalBtn');
+    if (!mod) {
+      nameEl.textContent = 'No module selected';
+      metaEl.textContent = '';
+      btn.disabled = true;
+      $('selectedInfo').textContent = '';
+      return;
+    }
+    nameEl.textContent = mod.name;
+    const share = ((mod.size / (snap.total || 1)) * 100).toFixed(1) + '%';
+    metaEl.textContent = formatBytes(mod.size) + ' (' + share + ') · ' + mod.pkg
+      + ' · imported by ' + mod.importedBy.length + (mod.importedBy.length === 1 ? ' module' : ' modules');
+    btn.disabled = false;
+    $('selectedInfo').textContent = 'Selected: ' + shortName(mod.name);
+  }
+
+  async function previewRemoval() {
+    if (!state.snapshot || !state.selected) return;
+    try {
+      const result = await api('/api/removal', { stats: state.raw, target: state.selected });
+      renderRemoval(result);
+    } catch (error) {
+      setStatus(error.message, true);
+    }
+  }
+
+  function renderRemoval(result) {
+    $('impactSummary').classList.add('show');
+    $('impactBytes').textContent = formatBytes(result.bytesSaved);
+    $('impactSub').textContent = result.percentOfBundle + '% of bundle · ' + result.removedCount
+      + ' module' + (result.removedCount === 1 ? '' : 's') + ' removed · ' + formatBytes(result.remainingBytes) + ' remains';
+    const list = $('impactList');
+    list.innerHTML = result.removed.map((m) =>
+      '<li class="' + (m.reason === 'selected' ? '' : 'cascade') + '"><span class="nm mono">' + escapeHtml(m.name) + '</span><span class="sz">' + formatBytes(m.size) + '</span></li>'
+    ).join('');
+  }
+
+  function barHtml(share, max) {
+    const pct = Math.max(2, Math.round((share / (max || 1)) * 100));
+    return '<span class="bar" style="width:' + Math.min(120, pct * 1.1) + 'px"></span>';
+  }
+
+  function renderModules() {
+    const snap = state.snapshot;
+    const body = $('modulesBody');
+    if (!snap) { body.innerHTML = '<tr><td colspan="5"><div class="empty">No snapshot loaded. Press Load demo.</div></td></tr>'; return; }
+    body.innerHTML = snap.modules.map((m) => {
+      const share = ((m.size / (snap.total || 1)) * 100).toFixed(1) + '%';
+      const importers = m.importedBy.length ? m.importedBy.map(shortName).join(', ') : 'entry';
+      return '<tr class="clickable' + (state.selected === m.name ? ' selected' : '') + '" data-name="' + escapeHtml(m.name) + '">'
+        + '<td class="mono">' + escapeHtml(m.name) + '</td>'
+        + '<td>' + escapeHtml(m.pkg) + '</td>'
+        + '<td class="num">' + formatBytes(m.size) + '</td>'
+        + '<td class="num">' + share + '</td>'
+        + '<td class="faint">' + escapeHtml(importers) + '</td></tr>';
+    }).join('');
+    body.querySelectorAll('tr.clickable').forEach((tr) => {
+      tr.addEventListener('click', () => selectModule(tr.getAttribute('data-name')));
+    });
+  }
+
+  function renderPackages() {
+    const snap = state.snapshot;
+    const body = $('packagesBody');
+    if (!snap) { body.innerHTML = '<tr><td colspan="5"><div class="empty">No snapshot loaded.</div></td></tr>'; return; }
+    const max = snap.packages.length ? snap.packages[0].share : 1;
+    body.innerHTML = snap.packages.map((p) =>
+      '<tr><td class="mono">' + escapeHtml(p.pkg) + '</td>'
+      + '<td class="num">' + formatBytes(p.size) + '</td>'
+      + '<td class="num">' + p.share.toFixed(1) + '%</td>'
+      + '<td class="num">' + p.moduleCount + '</td>'
+      + '<td>' + barHtml(p.share, max) + '</td></tr>'
+    ).join('');
+  }
+
+  function renderDuplicates() {
+    const snap = state.snapshot;
+    const body = $('dupBody');
+    if (!snap) { body.innerHTML = '<tr><td colspan="4"><div class="empty">No snapshot loaded.</div></td></tr>'; return; }
+    if (!snap.duplicates.length) {
+      body.innerHTML = '<tr><td colspan="4"><div class="empty">No duplicate package copies found in this bundle.</div></td></tr>';
+      return;
+    }
+    body.innerHTML = snap.duplicates.map((d) => {
+      const copies = d.copies.map((c) =>
+        '<div class="mono" style="margin-bottom:4px">' + escapeHtml(c.root) + '<span class="faint"> · ' + formatBytes(c.size) + ' · ' + c.modules + ' modules</span></div>'
+      ).join('');
+      return '<tr><td class="mono">' + escapeHtml(d.pkg) + '</td><td>' + copies + '</td>'
+        + '<td class="num">' + formatBytes(d.total) + '</td>'
+        + '<td class="num" style="color:var(--warn)">' + formatBytes(d.wasted) + '</td></tr>';
+    }).join('');
+  }
+
+  function checkBudget(silent) {
+    const snap = state.snapshot;
+    const kb = Number($('budgetInput').value);
+    const fill = $('budgetFill');
+    const text = $('budgetText');
+    const pct = $('budgetPct');
+    if (!snap || !Number.isFinite(kb) || kb <= 0) {
+      if (!silent) setStatus('Enter a positive budget in KB.', true);
+      return;
+    }
+    const budget = Math.round(kb * 1024);
+    api('/api/budget', { stats: state.raw, budget }).then((result) => {
+      const width = Math.min(100, result.percentUsed);
+      fill.style.width = width + '%';
+      fill.className = 'budget-fill' + (result.status === 'over' ? ' over' : result.status === 'warning' ? ' warn' : '');
+      pct.textContent = result.percentUsed.toFixed(1) + '% used';
+      if (result.status === 'over') {
+        text.textContent = 'Over budget by ' + formatBytes(result.overBy) + ' (budget ' + formatBytes(result.budget) + ')';
+      } else {
+        text.textContent = formatBytes(result.total) + ' of ' + formatBytes(result.budget) + ' · ' + formatBytes(result.headroom) + ' headroom · ' + result.status;
+      }
+    }).catch((error) => setStatus(error.message, true));
+  }
+
+  async function runDiff(currentRaw) {
+    if (!state.snapshot || !state.raw) { $('diffStatus').textContent = 'Load a base snapshot first (press Load demo).'; return; }
+    try {
+      const result = await api('/api/diff', { baseStats: state.raw, currentStats: currentRaw });
+      $('diffStatus').textContent = 'Compared with the loaded ' + state.snapshot.format + ' snapshot.';
+      renderDiff(result);
+    } catch (error) {
+      $('diffStatus').textContent = error.message;
+      $('diffResult').innerHTML = '';
+    }
+  }
+
+  function renderDiff(result) {
+    const deltaText = (result.delta >= 0 ? '+' : '-') + formatBytes(Math.abs(result.delta));
+    const color = result.delta > 0 ? 'var(--bad)' : result.delta < 0 ? 'var(--ok)' : 'var(--muted)';
+    const head = '<div class="cards" style="margin-top:12px;grid-template-columns:repeat(4,1fr)">'
+      + '<div class="stat"><div class="label">Before</div><div class="value">' + formatBytes(result.totalBefore) + '</div></div>'
+      + '<div class="stat"><div class="label">After</div><div class="value">' + formatBytes(result.totalAfter) + '</div></div>'
+      + '<div class="stat"><div class="label">Net change</div><div class="value" style="color:' + color + '">' + deltaText + '</div></div>'
+      + '<div class="stat"><div class="label">Modules changed</div><div class="value">' + result.rows.length + '</div><div class="sub">' + result.added.length + ' added · ' + result.removed.length + ' removed</div></div>'
+      + '</div>';
+    if (!result.rows.length) {
+      $('diffResult').innerHTML = head + '<div class="empty">The two builds have identical modules.</div>';
+      return;
+    }
+    const rows = result.rows.map((r) => {
+      const d = (r.delta >= 0 ? '+' : '-') + formatBytes(Math.abs(r.delta));
+      const cls = r.status === 'shrank' ? 'shrank' : r.status === 'same' ? '' : 'grew';
+      return '<tr><td><span class="tag ' + cls + '">' + r.status + '</span></td>'
+        + '<td class="mono">' + escapeHtml(r.name) + '</td>'
+        + '<td>' + escapeHtml(r.pkg) + '</td>'
+        + '<td class="num">' + formatBytes(r.before) + '</td>'
+        + '<td class="num">' + formatBytes(r.after) + '</td>'
+        + '<td class="num" style="color:' + (r.delta > 0 ? 'var(--bad)' : 'var(--ok)') + '">' + d + '</td></tr>';
+    }).join('');
+    $('diffResult').innerHTML = head + '<div class="table-wrap"><table><thead><tr><th>Change</th><th>Module</th><th>Package</th><th class="num">Before</th><th class="num">After</th><th class="num">Delta</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
+
+  // Tabs
+  document.querySelectorAll('.tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
+      document.querySelectorAll('.tab-panel').forEach((panel) => {
+        panel.hidden = panel.id !== 'tab-' + tab.getAttribute('data-tab');
+      });
+    });
+  });
+
+  // Theme
+  function applyTheme(theme) {
+    state.theme = theme;
+    document.documentElement.setAttribute('data-theme', theme);
+    try { localStorage.setItem('bundlescope-theme', theme); } catch (e) { /* storage may be blocked */ }
+    if (state.snapshot) drawTreemap();
+  }
+  $('themeBtn').addEventListener('click', () => applyTheme(state.theme === 'dark' ? 'light' : 'dark'));
+
+  // Events
+  $('analyzeBtn').addEventListener('click', analyzeCurrent);
+  $('demoBtn').addEventListener('click', loadDemo);
+  $('clearBtn').addEventListener('click', () => {
+    $('snapshot').value = '';
+    state.raw = null;
+    state.snapshot = null;
+    state.selected = null;
+    state.layout = [];
+    renderSnapshot();
+    $('statTotal').textContent = '—';
+    $('statFormat').textContent = 'no snapshot';
+    $('statModules').textContent = '—';
+    $('statPkgs').textContent = '—';
+    $('statApp').textContent = 'app share';
+    $('statEntropy').textContent = '—';
+    $('statDup').textContent = '—';
+    $('statDupSub').textContent = 'no duplicate packages';
+    $('statDupCard').className = 'stat';
+    $('tabCountModules').textContent = '0';
+    $('tabCountPackages').textContent = '0';
+    $('tabCountDup').textContent = '0';
+    $('treemapMeta').textContent = '';
+    $('impactSummary').classList.remove('show');
+    $('diffResult').innerHTML = '';
+    $('diffStatus').textContent = '';
+    renderModules(); renderPackages(); renderDuplicates(); renderSelection();
+    $('budgetFill').style.width = '0';
+    $('budgetText').textContent = 'No snapshot loaded.';
+    $('budgetPct').textContent = '';
+    drawTreemap();
+    setStatus('');
+  });
+  $('removalBtn').addEventListener('click', previewRemoval);
+  $('budgetBtn').addEventListener('click', () => checkBudget(false));
+  $('budgetInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') checkBudget(false); });
+  $('diffBtn').addEventListener('click', () => {
+    const text = $('diffInput').value.trim();
+    if (!text) { $('diffStatus').textContent = 'Paste the newer build snapshot first.'; return; }
+    let parsed;
+    try { parsed = JSON.parse(text); } catch (error) { $('diffStatus').textContent = 'Invalid JSON: ' + error.message; return; }
+    runDiff(parsed);
+  });
+  $('diffDemoBtn').addEventListener('click', async () => {
+    try {
+      const demo = await api('/api/demo?format=next');
+      $('diffInput').value = JSON.stringify(demo.stats, null, 2);
+      if (!state.snapshot) await loadDemo();
+      runDiff(demo.stats);
+    } catch (error) {
+      $('diffStatus').textContent = error.message;
+    }
+  });
+
+  document.addEventListener('keydown', (event) => {
+    const typing = /^(TEXTAREA|INPUT|SELECT)$/.test((document.activeElement || {}).tagName || '');
+    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+      event.preventDefault();
+      analyzeCurrent();
+      return;
+    }
+    if (typing || event.ctrlKey || event.metaKey || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key === 'd') { event.preventDefault(); loadDemo(); }
+    else if (key === 't') { event.preventDefault(); applyTheme(state.theme === 'dark' ? 'light' : 'dark'); }
+    else if (key === 'r') { event.preventDefault(); previewRemoval(); }
+  });
+
+  window.addEventListener('resize', () => { if (state.snapshot) drawTreemap(); });
+
+  // Boot
+  (function boot() {
+    let saved = null;
+    try { saved = localStorage.getItem('bundlescope-theme'); } catch (e) { /* ignore */ }
+    if (saved === 'light') applyTheme('light');
+    drawTreemap();
+    loadDemo();
+  })();
+})();
+</script>
 </body>
 </html>
